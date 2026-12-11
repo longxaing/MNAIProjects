@@ -238,8 +238,8 @@ public sealed class AgentDeploymentExecutionTests
 
         await runner.RunAsync(new AgentRunRequest("run-1", "thread-1", "user-1"), CancellationToken.None);
 
-        Assert.Equal(RunStatus.Completed, runs.Run.Status);
-        Assert.Null(runs.Run.Error);
+        Assert.Equal(RunStatus.Failed, runs.Run.Status);
+        Assert.Contains("CONTINUE REPAIR friends-only-blog", runs.Run.Error, StringComparison.Ordinal);
         Assert.Contains(messages.Items, message => message.Role == MessageRole.Assistant
             && message.Content.Contains("CONTINUE REPAIR friends-only-blog", StringComparison.Ordinal));
     }

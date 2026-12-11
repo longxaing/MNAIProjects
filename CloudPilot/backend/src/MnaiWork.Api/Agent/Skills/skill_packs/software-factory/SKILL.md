@@ -227,51 +227,32 @@ Execute stages in order. Never report a later stage as complete unless its tool 
      resources and Plan creation/update only in default mode; explain the selected mode and changes.
      Do not create foundation resources before deployment approval. Follow the approval handoff table.
 8. **Infrastructure deployment**
-   - Never deploy in the same user turn as preview. Call `deploy_azure_project` only after the subsequent
-     exact DEPLOY approval. The fixed template uses Incremental mode; existing Plan mode skips the foundation module entirely.
-     Target or package changes invalidate the fingerprint and require a new preview and approval.
+   - Never deploy in the same user turn as preview. Deploy only after exact DEPLOY approval. Fixed template uses Incremental mode; existing Plan skips the foundation module entirely. Target/package changes require a new preview and approval.
 9. **Code publication and cloud E2E**
-   - Publish only the tested immutable artifacts.
-   - Deployment replaces only the tested frontend package's runtime-config.js placeholder with the
-     trusted ARM `appUrl`; never modify generated source or rebuild after infrastructure deployment.
-    - Report the tool's publication and health/readiness probe results. Full cloud E2E is not available;
-       report it separately as `not available`, never as passed.
-    - No automatic rollback: on publication/probe failure, report the stage and preserve prior deployment
-       records/packages for explicitly approved recovery, even if the Plan supports slots.
+   - Publish only tested immutable artifacts; deployment updates runtime-config.js with `appUrl` without modifying source.
+   - Report publication and health/readiness probes. Full cloud E2E is `not available`, never passed.
+   - No automatic rollback: on failure, report the stage and keep prior deployment records/packages for approved recovery.
 10. **Resource inspection**
-   - Use `list_azure_project_resources` to inspect supported resources in the profile Generated RG.
-   - Use `get_azure_project_resource` only with an id returned by the list tool.
-   - Deployment URLs and hashes are saved in a deployment-record JSON artifact after success.
+   - Use `list_azure_project_resources` then `get_azure_project_resource` with a listed id; deployment records save URLs and hashes.
 
 ## Existing project iteration
 
-- Continue the same project: use `list_my_files` to find the newest `<projectSlug>-source.zip`, then
-  `read_project_workspace`. Never reconstruct source from published packages.
-- Styling, copy, accessibility, tests, and bug fixes within the approved architecture do not require
-   another architecture approval. Changes to requirements, workflows, API/data contracts, identity,
-   resources, or topology require a revised Mermaid proposal and fresh `APPROVE ARCHITECTURE` first.
-- Rebuild the latest revision completely, then obtain fresh UI/preview/DEPLOY approvals. Same-slug
-  updates reuse deterministic resources; changed packages produce a new deployment fingerprint.
-- Iteration is thread-scoped; do not claim recovery of another conversation's source.
+- Continue the same project via `list_my_files` (`<projectSlug>-source.zip`) and `read_project_workspace`; never reconstruct source from packages.
+- Styling, copy, accessibility, tests, and bug fixes keep the approved architecture; requirement, workflow, API/data, identity, resource, or topology changes require a revised Mermaid and `APPROVE ARCHITECTURE`.
+- Rebuild completely and repeat UI/preview/DEPLOY approvals. Same-slug updates reuse resources.
+- Iteration is thread-scoped; never claim another conversation's source.
 
 ## Tool availability rule
 
-Execute only available tools; report unavailable capabilities explicitly. Obtain both deployment ZIPs
-from `build_test_project`, never ask users to build/upload them. Never simulate build/test/deployment results.
+Execute only available tools; get both ZIPs from `build_test_project` and never simulate results.
 
 ## Security invariants
 
-- Generated build/test processes receive no Agent Azure tokens, Key Vault values, or Cosmos credentials.
-- Builds reuse a secure E2B sandbox only within the same user, conversation, and project. Its provider
-   lifetime remains the validated `TotalTimeoutMinutes`; reuse stops early to reserve time before expiry.
-   It is deleted on cache expiry or API shutdown; source revisions remain
-   immutable, each build uses a clean temporary workspace, and no sandbox is shared across projects.
-- The model cannot provide an ARM template, role, or resource type. Deployment target and build
-   settings come only from the Cosmos-backed DeploymentProfile, never from model tool arguments.
-- Infrastructure deployment requires a successful matching what-if and a persisted exact user approval message.
-- Never expose tokens, SAS values, publish profiles, connection strings, or secret values.
+- Build/test processes get no Agent Azure tokens, Key Vault values, or Cosmos credentials.
+- Sandboxes reuse only within the same user, conversation, and project within `TotalTimeoutMinutes`, stop early before expiry, delete on expiry/shutdown, use clean temp workspaces, and never share across projects.
+- Models cannot pick ARM templates, roles, or resource types; settings come only from DeploymentProfile.
+- Deployment requires a matching what-if and persisted exact approval; never expose tokens, SAS, publish profiles, connection strings, or secrets.
 
 ## Completion report
 
-Report each stage separately as one of: `completed`, `failed`, `blocked`, or `not available`.
-Include build/test evidence and deployed URLs only when returned by trusted tools.
+Report each stage as `completed`, `failed`, `blocked`, or `not available`, citing only trusted tool evidence/URLs.

@@ -353,34 +353,47 @@ public sealed class AgentRunner
                     {
                         var slug = BuildEvidence.LatestProjectSlug(latestHistory);
                         var chinese = BuildEvidence.UsesChinese(latestHistory);
-                        var handoff = chinese
-                            ? (slug is null
-                                ? "本轮自动修复已达到单轮步数上限，最新源码已保存。请直接回复「继续」以继续修复并重新构建。"
-                                : $"本轮自动修复已达到单轮步数上限，最新源码已保存。请直接回复「继续」或 `{Tools.SoftwareFactoryApprovals.ContinueRepairPrefix}{slug}` 以从当前源码继续修复并构建。")
-                            : (slug is null
-                                ? "This turn reached the automatic step limit; your latest source revision is saved. Reply `continue` to keep repairing and rebuilding."
-                                : $"This turn reached the automatic step limit; your latest source revision is saved. Reply `continue` or `{Tools.SoftwareFactoryApprovals.ContinueRepairPrefix}{slug}` to continue repairing and rebuilding.");
-                        var content = pendingBuildBlocker.Contains(Tools.SoftwareFactoryApprovals.ContinueRepairPrefix, StringComparison.Ordinal)
-                            ? (chinese
-                                ? $"{pendingBuildBlocker}\n\n（本轮自动修复已达到单轮步数上限，最新源码已保存。）"
-                                : $"{pendingBuildBlocker}\n\n(This turn reached the automatic step limit; your latest source revision is saved.)")
-                            : $"{pendingBuildBlocker}\n\n{handoff}";
-                        var pauseReply = new ChatMessage
+                        var alreadyPublishedBlocker = latestHistory.Any(message =>
+                            message.RunId == runId && message.Role == MessageRole.Assistant
+                            && !string.IsNullOrWhiteSpace(message.Content));
+                        if (!alreadyPublishedBlocker)
                         {
-                            ThreadId = threadId,
-                            RunId = runId,
-                            Role = MessageRole.Assistant,
-                            Sequence = seq++,
-                            Content = content,
-                            Streaming = false
-                        };
-                        await _messages.AddAsync(pauseReply, ct);
-                        Emit(new AgentEvent { Type = "message", MessageId = pauseReply.Id, Role = "assistant" });
-                        Emit(new AgentEvent { Type = "message_done", MessageId = pauseReply.Id, Content = pauseReply.Content });
-                        run.Status = RunStatus.Completed;
-                        run.Error = null;
+                            var handoff = chinese
+                                ? (slug is null
+                                    ? "本轮自动修复已达到单轮步数上限，最新源码已保存。请直接回复「继续」以继续修复并重新构建。"
+                                    : $"本轮自动修复已达到单轮步数上限，最新源码已保存。请直接回复「继续」或 `{Tools.SoftwareFactoryApprovals.ContinueRepairPrefix}{slug}` 以从当前源码继续修复并构建。")
+                                : (slug is null
+                                    ? "This turn reached the automatic step limit; your latest source revision is saved. Reply `continue` to keep repairing and rebuilding."
+                                    : $"This turn reached the automatic step limit; your latest source revision is saved. Reply `continue` or `{Tools.SoftwareFactoryApprovals.ContinueRepairPrefix}{slug}` to continue repairing and rebuilding.");
+                            var content = pendingBuildBlocker.Contains(Tools.SoftwareFactoryApprovals.ContinueRepairPrefix, StringComparison.Ordinal)
+                                ? (chinese
+                                    ? $"{pendingBuildBlocker}\n\n（本轮自动修复已达到单轮步数上限，最新源码已保存。）"
+                                    : $"{pendingBuildBlocker}\n\n(This turn reached the automatic step limit; your latest source revision is saved.)")
+                                : $"{pendingBuildBlocker}\n\n{handoff}";
+                            var pauseReply = new ChatMessage
+                            {
+                                ThreadId = threadId,
+                                RunId = runId,
+                                Role = MessageRole.Assistant,
+                                Sequence = seq++,
+                                Content = content,
+                                Streaming = false
+                            };
+                            await _messages.AddAsync(pauseReply, ct);
+                            Emit(new AgentEvent { Type = "message", MessageId = pauseReply.Id, Role = "assistant" });
+                            Emit(new AgentEvent { Type = "message_done", MessageId = pauseReply.Id, Content = pauseReply.Content });
+                        }
+                        run.Status = RunStatus.Failed;
+                        run.Error = chinese
+                            ? (slug is null
+                                ? "已达到单轮自动修复步数上限，请回复「继续」从最新源码继续。"
+                                : $"已达到单轮自动修复步数上限，请回复「继续」或 {Tools.SoftwareFactoryApprovals.ContinueRepairPrefix}{slug} 继续。")
+                            : (slug is null
+                                ? "Automatic repair step limit reached; reply 'continue' to resume from the latest source."
+                                : $"Automatic repair step limit reached; reply 'continue' or {Tools.SoftwareFactoryApprovals.ContinueRepairPrefix}{slug} to resume.");
                         await _runs.UpsertAsync(run, ct);
-                        Emit(new AgentEvent { Type = "run", Status = "completed" });
+                        Emit(new AgentEvent { Type = "error", Error = run.Error });
+                        Emit(new AgentEvent { Type = "run", Status = "failed", Error = run.Error });
                         return;
                     }
                 }
