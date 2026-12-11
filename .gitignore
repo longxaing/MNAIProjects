@@ -10,9 +10,12 @@ dist/
 .env.local
 *.local
 
+# LangGraph local checkpoints
+CloudPilot/orchestrator/data/
+
 # Generator sample output
-backend/tools/GenCheck/sample.pptx
-backend/tools/GenCheck/sample.docx
+CloudPilot/backend/tools/GenCheck/sample.pptx
+CloudPilot/backend/tools/GenCheck/sample.docx
 
 # IDE / OS
 .vs/
